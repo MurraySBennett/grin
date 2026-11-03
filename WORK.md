@@ -130,6 +130,13 @@ Figures are copied to the manuscript by hand; `build.sh` has no sync step. Note
   strips tags: `learn.html` goes h1→h3→h4 with no h2; `validate.html` has one h1 and
   no subheadings; `index.html`, `space-builder.html`, `validate.html`,
   `independence.html` and the tutorials have no `<main>` or skip link.
+- [ ] next (L) **graded-response models for the response-mode ladder** —
+  plan filed at `docs/plans/2026-11-03-graded-response-models.md`, not started.
+  Two sibling design modules beside `grt_model.py`/`grt_model_3x3.py` (never an
+  n-D generalisation), each rung getting a joint and a marginal amortised net so
+  response-mode divergence is not confounded with estimator divergence, plus the
+  four stage-0 simulations that gate the programme. The released 2×2 contract is
+  untouched. Also touches `../melanoma-identification`'s `/fit` endpoint.
 
 ### infra
 - [x] 2026-09-15 diagnosed the TeX build: WSL cannot build the manuscript at all (nix texlive-medium has no biblatex/apa7; the ~/texmf biblatex 3.22 fills the gap but crashes). Builds route through Windows MiKTeX via `manuscripts/grin/build.sh`
