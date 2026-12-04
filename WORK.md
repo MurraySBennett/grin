@@ -6,18 +6,20 @@ project: grin
 
 ## Now
 
-**2026-12-04, uncommitted — grintools readied for PyPI, stopping short of the
-upload and the push.** `grintools` is free on PyPI and TestPyPI. Packaging,
-parity tests and the release workflows are done and verified locally; nothing
-has been uploaded or pushed. Blocked on Murray: create the PyPI and TestPyPI
-pending publishers, run the TestPyPI dry run from the Actions tab, then tag
-`v0.1.1`. Detail and the exact steps are in `docs/RELEASE.md` ("Shipping the
-packages", steps 0–4).
+**2026-12-04 — grintools 0.1.1 is ready to release; nothing is uploaded.**
+Packaging, the cross-language parity artefact and both release workflows are
+done, verified locally and merged with `origin/main` (commit `70f286b` plus the
+merge). The pending publishers exist on pypi.org and test.pypi.org. Next action
+is Murray's: Actions tab → **publish (TestPyPI dry run)** → Run workflow with
+`dev_suffix` empty. If green, tag `v0.1.1` and cut the GitHub release, which is
+what fires `publish.yml`. Sequence and the author-side detail are in
+`docs/RELEASE.md` ("Shipping the packages", steps 0–4).
 
-Note: local `main` is **ahead 1, behind 21** of `origin/main`, and
-`web/tutorial-install.html` has moved on the remote — so the site's install copy
-was deliberately *not* edited here. Apply that change on top of `origin/main`
-after the release publishes; `docs/RELEASE.md` §4 says exactly what to change.
+The site's install copy is deliberately **not** updated yet.
+`web/tutorial-install.html` still says both packages are "not yet on PyPI and
+CRAN", which is true until the upload lands — and a push to `main` triggers
+`deploy.yaml`, so editing it early would publish a false claim. Change it after
+the release publishes; `docs/RELEASE.md` §4 lists exactly what.
 
 Figure 1's four stimulus images and provenance manifest are tracked locally in
 commit `7941c7c` (2026-09-29), ready to include in the eventual public release.
