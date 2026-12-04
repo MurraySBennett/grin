@@ -6,14 +6,24 @@ project: grin
 
 ## Now
 
-**2026-12-04 — grintools 0.1.1 is ready to release; nothing is uploaded.**
-Packaging, the cross-language parity artefact and both release workflows are
-done, verified locally and merged with `origin/main` (commit `70f286b` plus the
-merge). The pending publishers exist on pypi.org and test.pypi.org. Next action
-is Murray's: Actions tab → **publish (TestPyPI dry run)** → Run workflow with
-`dev_suffix` empty. If green, tag `v0.1.1` and cut the GitHub release, which is
-what fires `publish.yml`. Sequence and the author-side detail are in
-`docs/RELEASE.md` ("Shipping the packages", steps 0–4).
+**2026-12-04 — the TestPyPI dry run is green; pypi.org is one tag away.**
+`grintools 0.1.1` is live on test.pypi.org, uploaded over OIDC with no stored
+token, and reinstalled *from the index* on Python 3.9 and 3.13 with the packaged
+smoke test passing on both (run `47274914551`). Metadata on the index reads
+`License: MIT`, `requires_python >=3.9`, deps `numpy>=1.22` / `onnxruntime>=1.17`,
+both sdist and wheel present.
+
+**Next action is Murray's, and it is the irreversible one:** tag `v0.1.1` and
+publish the GitHub release, which fires `publish.yml` against pypi.org. A PyPI
+version number can never be reused, so there is no undo. `docs/RELEASE.md` §3
+has the exact commands.
+
+Two findings worth remembering from getting here. Linking a GitHub account to
+PyPI is social login and is **not** a trusted publisher — the pending-publisher
+record at `/manage/account/publishing/` is a separate thing, and its absence
+fails as `invalid-publisher` with claims that look correct. And `ubuntu-latest`
+is now Ubuntu 26.04, which has no Python 3.9 build, so every 3.9 CI leg needs
+`ubuntu-22.04` until `requires-python` rises.
 
 The site's install copy is deliberately **not** updated yet.
 `web/tutorial-install.html` still says both packages are "not yet on PyPI and
