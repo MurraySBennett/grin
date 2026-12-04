@@ -212,31 +212,79 @@ treatment.
 ## Shipping the packages
 
 Two distributables, two registries, one git tag. The tag is what makes a version
-claim in the manuscript retrievable: package metadata saying `0.1.0` is not a
-release, and `pip install grintools==0.1.0` has to actually resolve before the
+claim in the manuscript retrievable: package metadata saying `0.1.1` is not a
+release, and `pip install grintools==0.1.1` has to actually resolve before the
 Code availability statement can say so.
 
-| | name | registry | install |
-|---|---|---|---|
-| Python | `grintools` | PyPI | `pip install grintools` |
-| R | `grin` | CRAN | `install.packages("grin")` |
-| research pipeline | `grin-pipeline` | **nowhere** | `pip install -e .` |
+| | name | registry | status | install |
+|---|---|---|---|---|
+| Python | `grintools` | PyPI | name free, nothing uploaded yet | `pip install grintools` |
+| R | `grin` | CRAN | not submitted | `remotes::install_github("MurraySBennett/grin", subdir = "packages/grin")` |
+| research pipeline | `grin-pipeline` | **nowhere** | n/a | `pip install -e .` |
 
 The third is the training and validation code at the repo root. It is not a
 product: it carries the `Private :: Do Not Upload` classifier so PyPI refuses it,
 and the name `grin` on PyPI belongs to an unrelated project.
 
-### 1. Verify before tagging
+Keep the status column honest. Every place that says `pip install grintools` or
+`install.packages("grin")` is a claim that resolves or does not, and a reader who
+finds it does not stops trusting the rest.
+
+### 0. One-time account setup (before the first release only)
+
+Trusted publishing means no API token exists to leak, be rotated, or be committed
+by accident. It needs a *pending publisher* on each registry, which reserves the
+name and requires no prior upload — so there is never a step where a token has to
+exist, not even the first time.
+
+On **pypi.org** → Account settings → Publishing, and again on **test.pypi.org**
+(separate account, separate project namespace, no shared credentials):
+
+| field | PyPI | TestPyPI |
+|---|---|---|
+| PyPI project name | `grintools` | `grintools` |
+| Owner | `MurraySBennett` | `MurraySBennett` |
+| Repository name | `grin` | `grin` |
+| Workflow name | `publish.yml` | `publish-testpypi.yml` |
+| Environment name | `pypi` | `testpypi` |
+
+The two workflows declare those environments, and GitHub creates them on first
+run. Set them on the registry side too: an environment is the only place a
+required reviewer can be attached, which is what makes an accidental tag survivable.
+
+### 1. TestPyPI dry run
+
+Do this **before** tagging anything. A PyPI version number can never be reused,
+even after deleting the file, so the first time the build, the metadata, the OIDC
+handshake and the post-install smoke test run together, they should run somewhere
+a mistake costs nothing.
+
+Actions tab → **publish (TestPyPI dry run)** → Run workflow. Leave `dev_suffix`
+empty for the real version. It builds, re-verifies the weights and the parity
+artefact, uploads over OIDC, then reinstalls *from the index* on Python 3.9 and
+3.13 and runs the packaged smoke test. Green means the real release is mechanical.
+
+Re-running on an unchanged version uploads nothing (TestPyPI refuses duplicates),
+so for a genuinely fresh attempt pass `dev_suffix` = `.dev2`. That tests the
+pipeline rather than the exact bytes you will release — so make the last dry run
+before tagging a no-suffix one.
+
+### 2. Verify before tagging
 
 Both must be green **before** the tag, because the tag is what CI publishes from.
 
 ```bash
 # Python: build, check metadata, install the wheel, test from OUTSIDE the repo
 python -m build packages/grintools
-twine check packages/grintools/dist/*
+twine check --strict packages/grintools/dist/*
 pip install --force-reinstall packages/grintools/dist/*.whl
 mkdir -p /tmp/grin_smoke && cp packages/grintools/tests/test_*.py /tmp/grin_smoke/
 (cd /tmp/grin_smoke && pytest -q)     # must be green from a directory with no source
+
+# The weights the version is about to pin, and the cross-language agreement the
+# manuscript claims. Both are cheap and neither needs a GPU.
+pytest tests/test_runtime_parity.py tests/test_parity_reference.py -v
+python tests/gen_parity_reference.py --check     # artefact current with the model
 
 # R: check as CRAN does, with libtorch ABSENT (that is CRAN's environment)
 R CMD build packages/grin
@@ -248,20 +296,63 @@ does: a `grintools/` directory in the working directory shadows the installed
 package through implicit namespace resolution, so a test can pass against source
 that was never packaged.
 
-### 2. Tag and release
+On a machine with no libtorch — the laptop — the R half of the parity test
+**skips**, and a skip reads exactly like a pass in a terminal. Close most of that
+gap locally with:
 
 ```bash
-git tag -a v0.1.0 -m "GRIN 0.1.0 — manuscript submission"
-git push --tags
-gh release create v0.1.0 --title "GRIN 0.1.0" --notes-file packages/grin/NEWS.md
+python scripts/verify_parity_without_libtorch.py
 ```
 
-Publishing the GitHub release fires `.github/workflows/publish.yml`, which builds
-and uploads `grintools` to PyPI over OIDC trusted publishing. No API token is
-stored anywhere. This requires, one time only: register the project on PyPI, then
-add `MurraySBennett/grin` + workflow `publish.yml` as a trusted publisher.
+It runs the R package's own TorchScript graph through Python's torch and feeds the
+result to R's own post-graph functions, so the layer written twice — intervals,
+recalibration scaling, construct probabilities, `decision_*` — is genuinely
+checked. It prints what it did not cover (`grin_infer()`'s tensor plumbing), which
+only the `r-package` CI job can reach.
 
-### 3. Archive for a citable DOI
+### 3. Tag and release
+
+The tag must match `packages/grintools/pyproject.toml`'s version exactly, without
+the `v`; `publish.yml` refuses the release otherwise, because a release tagged
+`v0.1.0` that ships `0.1.1` makes every version claim in the paper false and
+nothing downstream can detect it.
+
+```bash
+git tag -a v0.1.1 -m "GRIN 0.1.1 — first PyPI release"
+git push --tags
+gh release create v0.1.1 --title "GRIN 0.1.1" --notes-file packages/grin/NEWS.md
+```
+
+Publishing the GitHub release fires `.github/workflows/publish.yml`. It builds the
+sdist and wheel, checks the tag against the package version, re-verifies the
+bundled weights against their provenance sidecar and the parity artefact against
+those weights, runs `twine check --strict`, installs the wheel and runs the
+packaged smoke test from outside the repo — and only then mints the OIDC
+credential and uploads. A final job installs `grintools==<tag>` from PyPI and runs
+the smoke test again, because a release that cannot be installed from the index is
+not a release.
+
+### 4. What becomes true on publication
+
+Same discipline as the CRAN list below: do not write these before the upload
+succeeds. The difference is that PyPI is same-day, so the window is minutes, not
+weeks — but a site that says `pip install grintools` while the index 404s is the
+same class of false claim either way. Deploy the site **after** the release
+publishes, not before.
+
+* `web/tutorial-install.html` — the "Where things stand" card says both packages
+  are not yet on PyPI and CRAN. After release only the CRAN half is true. Replace
+  the Python install block's `git clone` + `pip install ./grin/packages/grintools`
+  with `pip install grintools` (keeping `[plot]` as the documented extra), and
+  move the git route to a one-line "development version" note.
+* The same card's claim can then carry the version-pins-the-weights point, which
+  is what makes a citation reproducible.
+* `packages/grintools/README.md` and the repo `README.md` already read correctly
+  for the released state and need no second edit.
+* The manuscript's Code availability statement can name
+  `pip install grintools==<version>` rather than a commit hash.
+
+### 5. Archive for a citable DOI
 
 Enable the repo in Zenodo **before** cutting the release — Zenodo only sees
 releases created after the hook is switched on. The release then mints a DOI;
@@ -272,7 +363,7 @@ already in `results/run_manifest.json` under `bulk_archive`. The paper needs bot
 one identifies the code, the other the gigabytes of training output the figures
 rest on.
 
-### 4. CRAN
+### 6. CRAN
 
 CRAN is a human queue, and unlike PyPI it is not same-day. Submit via
 <https://cran.r-project.org/submit.html> with `packages/grin/cran-comments.md`.

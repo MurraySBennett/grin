@@ -1,5 +1,9 @@
+# setuptools>=77 is required, not merely preferred: it is the first release that
+# understands the PEP 639 `license`/`license-files` fields used below. On an older
+# setuptools the build fails on the metadata rather than silently dropping the
+# licence from the wheel.
 [build-system]
-requires = ["setuptools>=68", "wheel"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -8,7 +12,11 @@ version = "0.1.1"
 description = "Amortised, uncertainty-calibrated inference for General Recognition Theory (GRT) from a 2x2 identification confusion matrix -- milliseconds instead of maximum-likelihood fitting, via a neural network trained once on simulated data and shipped as an ONNX graph."
 readme = "README.md"
 requires-python = ">=3.9"
-license = {text = "MIT"}
+# PEP 639 SPDX expression. The `License ::` trove classifier that used to sit in
+# the list below is deprecated and must not be given alongside this -- setuptools
+# warns on it, and PyPI takes the expression as authoritative either way.
+license = "MIT"
+license-files = ["LICENSE"]
 authors = [
     {name = "Murray S. Bennett", email = "murray.bennett92@gmail.com"},
     {name = "Peter D. Kvam"},
@@ -19,7 +27,6 @@ keywords = ["general recognition theory", "GRT", "simulation-based inference",
 classifiers = [
     "Development Status :: 4 - Beta",
     "Intended Audience :: Science/Research",
-    "License :: OSI Approved :: MIT License",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.9",
     "Programming Language :: Python :: 3.10",
@@ -42,6 +49,7 @@ grin-fit = "grintools.cli:main"
 Homepage = "https://grin.murraysbennett.com"
 Source = "https://github.com/MurraySBennett/grin"
 Documentation = "https://github.com/MurraySBennett/grin/tree/main/packages/grintools#readme"
+Changelog = "https://github.com/MurraySBennett/grin/blob/main/packages/grintools/CHANGELOG.md"
 Issues = "https://github.com/MurraySBennett/grin/issues"
 
 [tool.setuptools.packages.find]

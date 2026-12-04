@@ -1,0 +1,176 @@
+# TestPyPI dry run for grintools. Triggered BY HAND from the Actions tab.
+#
+# WHY A SEPARATE WORKFLOW. A PyPI upload is irreversible: a version number can
+# never be reused, even after deleting the file. So the first time the build, the
+# metadata, the trusted-publishing handshake and the post-install smoke test are
+# exercised together, they should be exercised somewhere a mistake costs nothing.
+# This does that against test.pypi.org, using the same OIDC mechanism and the same
+# build steps as publish.yml.
+#
+# It is deliberately NOT triggered by pushes or releases. A dry run that fires on
+# every push burns version numbers on a registry that refuses re-uploads, and
+# trains you to ignore it.
+#
+# SETUP, on test.pypi.org (a separate account from pypi.org -- the two share no
+# credentials or project names):
+#   Create a pending publisher for `grintools`:
+#     owner       MurraySBennett
+#     repository  grin
+#     workflow    publish-testpypi.yml
+#     environment testpypi
+#
+# RE-RUNNING. TestPyPI rejects a second upload of the same version. `skip-existing`
+# stops that being an error, but it also means the run would upload nothing and
+# verify a file from an earlier attempt. To get a genuinely fresh dry run, pass a
+# `dev_suffix` such as `.dev2`: the version becomes 0.1.1.dev2 for that run only.
+# Note the trade-off -- with a suffix you are testing the pipeline, not the exact
+# bytes you will release, so do the final dry run with no suffix.
+name: publish (TestPyPI dry run)
+
+on:
+  workflow_dispatch:
+    inputs:
+      dev_suffix:
+        description: 'Optional version suffix for a repeat run, e.g. ".dev2". Leave empty to publish the real version.'
+        required: false
+        default: ''
+
+permissions: {}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read # the workflow default is {} -- checkout needs this much
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # Applied before the build so the suffix lands in the real metadata rather
+      # than being renamed onto a finished file.
+      - name: Apply the dev suffix, if one was given
+        if: inputs.dev_suffix != ''
+        run: |
+          python - "${{ inputs.dev_suffix }}" <<'PY'
+          import pathlib, re, sys
+          suffix = sys.argv[1]
+          p = pathlib.Path("packages/grintools/pyproject.toml")
+          text = p.read_text()
+          new, n = re.subn(r'(?m)^(version = ")([^"]+)(")', rf'\g<1>\g<2>{suffix}\g<3>',
+                           text, count=1)
+          if n != 1:
+              sys.exit("could not find the version line in pyproject.toml")
+          p.write_text(new)
+          print("version is now", re.search(r'(?m)^version = "([^"]+)"', new).group(1))
+          PY
+
+      - name: Build grintools sdist and wheel
+        run: |
+          python -m pip install --upgrade build
+          python -m build packages/grintools
+
+      - id: version
+        name: Record the version being published
+        run: |
+          ver=$(python -c "import tomllib,pathlib; print(tomllib.loads(pathlib.Path('packages/grintools/pyproject.toml').read_text())['project']['version'])")
+          echo "version=$ver" >> "$GITHUB_OUTPUT"
+          echo "publishing $ver to TestPyPI"
+
+      # The same verification publish.yml does, for the same reason: everything
+      # that can fail without the network must fail before the upload.
+      - name: Bundled weights match their provenance, and the parity artefact matches them
+        run: |
+          python -m pip install numpy onnxruntime pytest
+          python tests/gen_parity_reference.py --check
+          python -m pytest tests/test_parity_reference.py -v
+
+      - name: Check metadata
+        run: |
+          python -m pip install twine
+          twine check --strict packages/grintools/dist/*
+
+      - name: Install the built wheel and smoke-test it outside the repo
+        run: |
+          python -m pip install packages/grintools/dist/*.whl
+          mkdir "$RUNNER_TEMP/smoke"
+          cp packages/grintools/tests/test_packaged.py "$RUNNER_TEMP/smoke/"
+          cd "$RUNNER_TEMP/smoke" && pytest test_packaged.py -v
+
+      - name: Upload the verified distributions
+        uses: actions/upload-artifact@v4
+        with:
+          name: grintools-dist-testpypi
+          path: packages/grintools/dist/
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: testpypi
+      url: https://test.pypi.org/p/grintools
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: grintools-dist-testpypi
+          path: dist/
+      - name: Publish to TestPyPI
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist/
+          repository-url: https://test.pypi.org/legacy/
+          # Without this, a re-run on an unchanged version fails the whole job.
+          # With it, read the "verify" job below to see WHICH file got tested.
+          skip-existing: true
+
+  # The part a dry run exists for: prove the published artefact installs and runs
+  # as a user would get it, resolved from the index rather than from a local path.
+  verify-from-testpypi:
+    needs: [build, publish]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        # The ends of the supported range, which is where packaging breaks first.
+        python-version: ["3.9", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install grintools from TestPyPI and run the packaged smoke test
+        run: |
+          ver="${{ needs.build.outputs.version }}"
+          # grintools comes from TestPyPI; numpy and onnxruntime do NOT exist
+          # there, so real PyPI has to stay available as a fallback index.
+          for attempt in 1 2 3 4 5 6; do
+            if python -m pip install --no-cache-dir \
+                 --index-url https://test.pypi.org/simple/ \
+                 --extra-index-url https://pypi.org/simple/ \
+                 "grintools==$ver"; then
+              installed=yes; break
+            fi
+            echo "not visible on the index yet; retrying in 30s ($attempt/6)"
+            sleep 30
+          done
+          if [ "${installed:-no}" != "yes" ]; then
+            echo "::error::grintools==$ver did not become installable from TestPyPI"
+            exit 1
+          fi
+          python -c "import grintools as gt; print('grintools', gt.__version__)"
+          python -m pip install pytest
+          mkdir "$RUNNER_TEMP/smoke"
+          cp packages/grintools/tests/test_packaged.py "$RUNNER_TEMP/smoke/"
+          cd "$RUNNER_TEMP/smoke" && pytest test_packaged.py -v
+
+      - name: Report what was proved
+        run: |
+          echo "::notice::grintools ${{ needs.build.outputs.version }} built, uploaded to TestPyPI over OIDC, reinstalled from the index on Python ${{ matrix.python-version }}, and passed the packaged smoke test. publish.yml runs the same steps against pypi.org."

@@ -23,10 +23,20 @@ This repo trains GRIN and produces the two things people actually install. Both 
 the same trained weights (numerically verified to agree) and are otherwise independent
 of each other and of the training pipeline above:
 
-- **[`packages/grintools/`](packages/grintools/)** — Python, `pip install grintools`. Torch-free at
-  runtime (ONNX + `onnxruntime` only).
+- **[`packages/grintools/`](packages/grintools/)** — Python, `pip install grintools`
+  ([PyPI](https://pypi.org/project/grintools/)). Torch-free at runtime (ONNX +
+  `onnxruntime` only).
 - **[`packages/grin/`](packages/grin/)** — R, native inference via the `torch` package
-  (libtorch) — no Python required. `remotes::install_github("MurraySBennett/grin", subdir = "packages/grin")`.
+  (libtorch) — no Python required. Not yet on CRAN; install with
+  `remotes::install_github("MurraySBennett/grin", subdir = "packages/grin")`.
+
+"Numerically verified to agree" is a specific set of checks, not a claim:
+`tests/test_runtime_parity.py` runs both shipped graphs on the same inputs, and
+`tests/test_parity_reference.py` plus `packages/grin/tests/testthat/test-parity.R`
+hold both packages' public output to one generated artefact,
+`packages/grin/inst/extdata/parity_reference.json`. See
+[`docs/RELEASE.md`](docs/RELEASE.md) for how it is regenerated and what each layer
+covers.
 
 Everything else in the repo (`src/`, `scripts/`, `data/`, `results/`, `validation/`, `web/`) is
 how the model is trained and validated, not something an end user needs to touch.

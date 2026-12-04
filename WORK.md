@@ -6,6 +6,19 @@ project: grin
 
 ## Now
 
+**2026-12-04, uncommitted — grintools readied for PyPI, stopping short of the
+upload and the push.** `grintools` is free on PyPI and TestPyPI. Packaging,
+parity tests and the release workflows are done and verified locally; nothing
+has been uploaded or pushed. Blocked on Murray: create the PyPI and TestPyPI
+pending publishers, run the TestPyPI dry run from the Actions tab, then tag
+`v0.1.1`. Detail and the exact steps are in `docs/RELEASE.md` ("Shipping the
+packages", steps 0–4).
+
+Note: local `main` is **ahead 1, behind 21** of `origin/main`, and
+`web/tutorial-install.html` has moved on the remote — so the site's install copy
+was deliberately *not* edited here. Apply that change on top of `origin/main`
+after the release publishes; `docs/RELEASE.md` §4 says exactly what to change.
+
 Figure 1's four stimulus images and provenance manifest are tracked locally in
 commit `7941c7c` (2026-09-29), ready to include in the eventual public release.
 The manuscript claim/citation fixes and full editorial review are recorded in
@@ -78,6 +91,65 @@ Figures are copied to the manuscript by hand; `build.sh` has no sync step. Note
 - [ ] later review `presentations/grin_project_talks/MODULE_SPINE.md` and `TALK_PROFILES.md` before building any HTML deck
 
 ### build
+- [ ] now **PyPI release of `grintools` 0.1.1 — author steps only.** Create the
+  pending publishers on pypi.org and test.pypi.org (fields tabulated in
+  `docs/RELEASE.md` §0), run the TestPyPI dry run, then tag `v0.1.1` and cut the
+  GitHub release. Nothing else is outstanding on the Python side.
+- [ ] next after the release publishes, update `web/tutorial-install.html`'s
+  "Where things stand" card and Python install block **on top of `origin/main`**
+  (the file has moved there; see `docs/RELEASE.md` §4). Deploy the site after the
+  upload, not before — the card currently says "not yet on PyPI".
+- [x] 2026-12-04 **cross-language parity is now an artefact, not a paste.**
+  `packages/grin/inst/extdata/parity_reference.json` pins grintools' whole public
+  output on two matrices (`example_cm`, and `thomas01a` from the paper) in both
+  interval paths, and both packages' suites read it:
+  `tests/test_parity_reference.py` asserts the Python half and that the artefact
+  describes the bundled weights, `packages/grin/tests/testthat/test-parity.R` the
+  R half. Replaces 34 constants pasted by hand into the R test — the mechanism
+  that let the pre-release checkpoint pass its own parity test for six weeks.
+  Regenerate with `python tests/gen_parity_reference.py`; `--check` fails if the
+  committed artefact is not what the bundled model would produce, and CI runs it.
+  Also added: a test that the two packages' duplicated `recalibration.json`
+  agree, which nothing covered and which is precisely what desynced before.
+  Verified the guards actually fail by perturbing each one.
+- [x] 2026-12-04 `scripts/verify_parity_without_libtorch.py` — runs the R
+  package's TorchScript graph through *Python's* torch and feeds the result to
+  R's own post-graph functions, so the R half of parity is checkable on this
+  laptop (no 2 GB libtorch). Worst |diff| 4.77e-07 over 40 numeric fields and 28
+  labels. Prints what it does not cover (`grin_infer()`'s tensor plumbing, which
+  only the `r-package` CI job reaches) rather than implying full coverage.
+- [x] 2026-12-04 grintools packaging audit: licence metadata moved to PEP 639
+  (`License-Expression: MIT`, no deprecation warnings), `Changelog` URL added,
+  README's two relative links made absolute because they 404 on the PyPI project
+  page. Dependency floors are now *verified*, not asserted: numpy 1.22.4 +
+  onnxruntime 1.17.3 install and return bit-identical results, as do all five
+  claimed Pythons 3.9–3.13. Wheel is 311 KB with the 300 KB ONNX as package data
+  — no download-on-first-use needed, nowhere near any size limit.
+- [x] 2026-12-04 `publish.yml` rebuilt as build → publish → verify-installable:
+  everything that can fail without the network now fails *before* the OIDC
+  credential is minted (tag/version gate, weights-vs-provenance, parity artefact,
+  `twine check --strict`, wheel installed and smoke-tested outside the repo), the
+  publish job uploads the artefact that was verified rather than a rebuild, and a
+  final job installs `grintools==<tag>` from PyPI. New
+  `.github/workflows/publish-testpypi.yml` is the manual dry run, with a
+  `dev_suffix` input for repeat attempts. `actionlint` clean.
+- [x] 2026-11-10 `src/api.py`: added `class_posterior()` and attached
+  `class_probs` / `modal_class` / `modal_prob` to `InferenceResult`. `infer()`
+  previously returned only `model_class` — `infer_class`'s single label — so
+  callers needing a distribution (grt3's in-session stopping rule) faked one as
+  `{label: 1.0}`, which made any probability threshold crossable at the first
+  check. The fix softmaxes the three comparison heads already present in
+  `results/models/npe_model.pt` and multiplies them over the 12 `MODEL_SPECS`
+  classes, which are exactly that 3x2x2 product; `amortized_compare` already did
+  the per-head half. No retraining. `model_class` is retained and documented as
+  a different, parsimony-biased estimator — on the test matrix it says
+  `pi_ps_ds` where the posterior mode is `ps_ds` at p = 0.72. `parsimony` is
+  exposed and defaults to 0.0, so no Occam prior is applied silently.
+  `tests/test_class_posterior.py`, 8 tests, passing. Note for anyone wiring
+  stopping: `packages/grintools/grintools/criterion.py` already has the
+  library-side `Target.precision` / `Target.probability` framework; grt3's
+  server reimplements a thin version only because grintools is not installed in
+  this environment.
 - [x] 2026-09-15 readied the `decision_*` API in both packages (`for`/`against`/`undecided`, `evidence_tol`-width band, 0.25–0.75 undecided by default, R and Python verified identical at every boundary) plus the "componentwise modal structure" relabelling
 - [x] 2026-09-15 grintools: deleted 7 pre-port flat-layout duplicates that were being hand-synced against `grintools/` and shadowed the installed package; LICENSE now ships in sdist and wheel; added CHANGELOG.md and Documentation/Issues URLs
 - [x] 2026-09-15 fixed `publish.yml`: moved to `.github/workflows/`, scoped every step to `packages/grintools` (a bare `python -m build` there builds the ROOT package, since Actions runs from the repo root), added a tag-vs-version gate

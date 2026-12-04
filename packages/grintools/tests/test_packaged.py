@@ -26,6 +26,28 @@ def test_version_and_bundled_model_path():
     assert os.path.exists(gt.default_model_path())
 
 
+def test_reported_version_matches_the_installed_distribution():
+    """`__init__.py` and `pyproject.toml` each state the version independently.
+
+    The version is the handle on the bundled weights -- it is what the paper's Code
+    availability statement cites and what `pip install grintools==X.Y.Z` resolves.
+    If the literal in `__init__.py` drifts from the distribution metadata, the
+    package reports a version it is not, and every provenance claim keyed to it
+    becomes false with no visible symptom. Compare them against the installed
+    metadata, which is the only place both are visible at once.
+
+    A dev-suffixed build (0.1.1.dev2, used for repeat TestPyPI dry runs) is
+    accepted as matching its base version; that suffix is applied to the metadata
+    on purpose and does not indicate drift.
+    """
+    from importlib.metadata import version
+
+    installed = version("grintools")
+    assert installed == gt.__version__ or installed.startswith(gt.__version__ + "."), (
+        f"grintools.__version__ is {gt.__version__!r} but the installed "
+        f"distribution is {installed!r}")
+
+
 def test_infer_returns_a_sane_posterior_and_constructs():
     result, constructs = gt.infer(M)
     assert len(result.params) == 12

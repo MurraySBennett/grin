@@ -1,9 +1,26 @@
 # Trusted publishing of the grintools package to PyPI, on a published GitHub release.
-# No API token is stored: PyPI is configured to trust this repo/workflow over OIDC.
 #
-# INACTIVE until you (a) register `grintools` on PyPI, (b) add MurraySBennett/grin
-# with workflow `publish.yml` as a trusted publisher, and (c) publish a release.
-# Until then it builds and checks fine and fails loudly at the publish step.
+# No API token is stored anywhere: PyPI is configured to trust this repository and
+# this workflow file over OIDC, and the short-lived credential is minted per run.
+# That is why `id-token: write` appears on the publish job and nowhere else.
+#
+# BEFORE THE FIRST RELEASE, on pypi.org:
+#   1. Create a "pending publisher" for the project name `grintools`
+#      (Your projects -> Publishing, or /manage/account/publishing). Fill in:
+#        owner       MurraySBennett
+#        repository  grin
+#        workflow    publish.yml
+#        environment pypi
+#      A pending publisher reserves the name and needs no prior upload, so there
+#      is never a step where an API token has to exist.
+#   2. Publish a GitHub release whose tag is `v<version>` (see the tag check below).
+# Until step 1 is done this workflow builds and verifies fine and fails loudly at
+# the upload, which is the right way round.
+#
+# Do the TestPyPI dry run first: .github/workflows/publish-testpypi.yml, triggered
+# by hand from the Actions tab. It exercises this same build and the same OIDC
+# mechanism against a registry where a mistake is recoverable. PyPI uploads are
+# not: a version number can never be reused, even after deleting the file.
 #
 # NOTE ON PATHS: this workflow runs from the repository root, NOT from the directory
 # it lives in. Every build/upload step below is scoped to packages/grintools on
@@ -15,11 +32,17 @@ on:
   release:
     types: [published]
 
+permissions: {}
+
 jobs:
-  build-and-publish:
+  # Everything that can fail for a reason other than the network happens here,
+  # BEFORE any credential is minted. A half-published release cannot be undone on
+  # PyPI, so the ordering matters: build, prove the artefact is the one the tag
+  # claims, install it, run it, and only then hand it to the publish job.
+  build:
     runs-on: ubuntu-latest
     permissions:
-      id-token: write # required for trusted publishing (OIDC)
+      contents: read # the workflow default is {} -- checkout needs this much
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -43,12 +66,90 @@ jobs:
             exit 1
           fi
 
+      # The version pins the weights -- that is the claim the manuscript's Code
+      # availability statement rests on. Check the bundled model is the one its
+      # provenance sidecar describes, and that the cross-language parity artefact
+      # describes those same weights, before the bytes become permanent.
+      - name: Bundled weights match their provenance, and the parity artefact matches them
+        run: |
+          python -m pip install numpy onnxruntime pytest
+          python tests/gen_parity_reference.py --check
+          python -m pytest tests/test_parity_reference.py -v
+
       - name: Check metadata
         run: |
           python -m pip install twine
-          twine check packages/grintools/dist/*
+          twine check --strict packages/grintools/dist/*
 
+      # Install the actual artefact and run it from a directory containing none of
+      # the source, so an implicit namespace package in the checkout cannot shadow
+      # the installed one. This is the last point at which a broken wheel is still
+      # a private problem.
+      - name: Install the built wheel and smoke-test it outside the repo
+        run: |
+          python -m pip install packages/grintools/dist/*.whl
+          mkdir "$RUNNER_TEMP/smoke"
+          cp packages/grintools/tests/test_packaged.py "$RUNNER_TEMP/smoke/"
+          cd "$RUNNER_TEMP/smoke" && pytest test_packaged.py -v
+
+      - name: Upload the verified distributions
+        uses: actions/upload-artifact@v4
+        with:
+          name: grintools-dist
+          path: packages/grintools/dist/
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    # Named so the trusted publisher on PyPI can be scoped to it, and so release
+    # uploads can be gated behind a required reviewer in repo settings if wanted.
+    environment:
+      name: pypi
+      url: https://pypi.org/p/grintools
+    permissions:
+      id-token: write # required for trusted publishing (OIDC); no token is stored
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: grintools-dist
+          path: dist/
+
+      # Publishes the artefacts the build job already installed and ran -- not a
+      # rebuild. A rebuild here could differ from what was verified.
       - name: Publish to PyPI
         uses: pypa/gh-action-pypi-publish@release/v1
         with:
-          packages-dir: packages/grintools/dist/
+          packages-dir: dist/
+
+  # A release that cannot be installed from PyPI is not a release. This runs after
+  # the upload and is the only step allowed to be flaky: the index needs a moment
+  # to make a new file visible, hence the retry.
+  verify-installable:
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: pip install grintools==<tag> from PyPI, then run it
+        run: |
+          ver="${GITHUB_REF_NAME#v}"
+          for attempt in 1 2 3 4 5 6; do
+            if python -m pip install --no-cache-dir "grintools==$ver"; then
+              installed=yes; break
+            fi
+            echo "not visible on the index yet; retrying in 30s ($attempt/6)"
+            sleep 30
+          done
+          if [ "${installed:-no}" != "yes" ]; then
+            echo "::error::grintools==$ver did not become installable from PyPI"
+            exit 1
+          fi
+          python -m pip install pytest
+          mkdir "$RUNNER_TEMP/smoke"
+          cp packages/grintools/tests/test_packaged.py "$RUNNER_TEMP/smoke/"
+          cd "$RUNNER_TEMP/smoke" && pytest test_packaged.py -v

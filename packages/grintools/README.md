@@ -19,8 +19,26 @@ otherwise unchanged.
 pip install grintools
 ```
 
-Dependencies are numpy and onnxruntime only. Re-exporting the model needs torch,
-available as an extra: `pip install grintools[train]`.
+Needs Python 3.9 or newer. Dependencies are numpy and onnxruntime only — there is
+no PyTorch dependency at run time, so the install is small and fast. Extras:
+`pip install grintools[plot]` adds matplotlib/pandas/scipy for the reporting
+figures, and `pip install grintools[train]` adds torch, needed only to re-export
+the ONNX graph, never to use it.
+
+To install the unreleased development version instead:
+
+```
+pip install "grintools @ git+https://github.com/MurraySBennett/grin.git#subdirectory=packages/grintools"
+```
+
+Check it worked:
+
+```
+python -c "import grintools as gt; print(gt.infer([[83,112,47,11],[38,154,28,33],[15,27,117,94],[6,36,75,136]])[1]['p_PI'])"
+```
+
+That prints `0.000710745...`, the probability of perceptual independence for the
+worked example in the paper. A number means you are done.
 
 ## Use
 
@@ -86,7 +104,7 @@ is the shape a PsychoPy or jsPsych/Pavlovia/Gorilla export already comes in:
 gt.to_confusion(trial_log, factor_a=("Old", "Young"), factor_b=("Neg", "Pos"), long=True)
 ```
 
-See [`docs/data_collection.md`](../../docs/data_collection.md) for the full
+See [`docs/data_collection.md`](https://github.com/MurraySBennett/grin/blob/main/docs/data_collection.md) for the full
 walkthrough by platform (including running `grintools` live inside a PsychoPy
 trial loop), and a note on where `grin` (R) fits in against this package for
 post-hoc analysis.
@@ -153,7 +171,7 @@ stop the loop. The limit is in the data, not the tool.
 
 ## Plotting and reporting
 
-See [`docs/quickstart.md`](docs/quickstart.md) for a full walkthrough (one
+See [`docs/quickstart.md`](https://github.com/MurraySBennett/grin/blob/main/packages/grintools/docs/quickstart.md) for a full walkthrough (one
 participant through a small sample) with rendered figures. Summary of the
 API: needs the `[plot]` extra (`pip install grintools[plot]`, adds
 matplotlib/pandas/scipy -- the core package stays torch-free and
