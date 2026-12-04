@@ -80,6 +80,21 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
         python-version: ["3.9", "3.10", "3.11", "3.12", "3.13"]
+        # ubuntu-latest rolled to Ubuntu 26.04, for which actions/python-versions
+        # publishes no 3.9 build -- setup-python fails with "The version '3.9'
+        # with architecture 'x64' was not found for Ubuntu 26.04" before any of
+        # this package's code runs. Python 3.9 is itself end-of-life (Oct 2025).
+        #
+        # pyproject.toml still declares requires-python = ">=3.9" and classifies
+        # 3.9, so that claim has to stay provable on Linux, not just on macOS and
+        # Windows. Pin the 3.9 Linux leg to the newest runner image that has it.
+        # Drop both lines below at the same time as raising requires-python.
+        exclude:
+          - os: ubuntu-latest
+            python-version: "3.9"
+        include:
+          - os: ubuntu-22.04
+            python-version: "3.9"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
