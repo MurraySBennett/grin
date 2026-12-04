@@ -340,17 +340,26 @@ weeks — but a site that says `pip install grintools` while the index 404s is t
 same class of false claim either way. Deploy the site **after** the release
 publishes, not before.
 
-* `web/tutorial-install.html` — the "Where things stand" card says both packages
-  are not yet on PyPI and CRAN. After release only the CRAN half is true. Replace
-  the Python install block's `git clone` + `pip install ./grin/packages/grintools`
-  with `pip install grintools` (keeping `[plot]` as the documented extra), and
-  move the git route to a one-line "development version" note.
-* The same card's claim can then carry the version-pins-the-weights point, which
-  is what makes a citation reproducible.
-* `packages/grintools/README.md` and the repo `README.md` already read correctly
-  for the released state and need no second edit.
-* The manuscript's Code availability statement can name
-  `pip install grintools==<version>` rather than a commit hash.
+**Done for 0.1.1 on 2026-12-04**, after `publish.yml` went green and
+`pip install grintools==0.1.1` resolved from the index in a clean environment:
+
+* `web/tutorial-install.html` — the "Where things stand" card now says Python is
+  on PyPI and only R is pending CRAN; the Python block is `pip install
+  "grintools[plot]"` with the git route demoted to a one-line development-version
+  note. The card also carries the version-pins-the-weights point, which is what
+  makes a citation reproducible.
+* `packages/grintools/README.md` and the repo `README.md` were already written for
+  the released state and needed no second edit.
+
+Still open:
+
+* The manuscript's Code availability statement can now name
+  `pip install grintools==0.1.1` rather than a commit hash.
+* CRAN is untouched — see step 6. Every "not yet on CRAN" on the site and in the
+  READMEs is still true and must stay until the acceptance email.
+
+For the next release, the only one of these that recurs is the version number in
+the Code availability statement; the site copy is already in its released shape.
 
 ### 5. Archive for a citable DOI
 

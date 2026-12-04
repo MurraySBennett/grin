@@ -59,10 +59,17 @@
         <section class="card">
           <h3 class="card-subhead">Where things stand</h3>
           <p>
-            <code>grintools</code> (Python) and <code>grin</code> (R) are not yet on
-            PyPI and CRAN. Until they are, install from the repository. The
-            instructions below are the supported route, not a workaround, and they
-            install exactly what the paper describes.
+            <code>grintools</code> (Python) is on
+            <a href="https://pypi.org/project/grintools/">PyPI</a>, so
+            <code>pip install grintools</code> is the supported route.
+            <code>grin</code> (R) is not yet on CRAN, so it installs from the
+            repository. That is the supported route for the R side rather than a
+            workaround, and it installs exactly what the paper describes.
+          </p>
+          <p class="cap">
+            The package version pins the trained weights, so a version number
+            identifies exactly which network produced a result. Cite the version
+            you ran.
           </p>
         </section>
 
@@ -75,8 +82,7 @@
               install is small and fast.
             </p>
             <div class="codeblock" data-codeblock>
-<pre data-lang="Shell"><code>git clone https://github.com/MurraySBennett/grin.git
-pip install "./grin/packages/grintools[plot]"
+<pre data-lang="Shell"><code>pip install "grintools[plot]"
 # [plot] adds matplotlib, pandas and scipy, which the plots and tutorials use
 
 # check it worked
@@ -85,8 +91,13 @@ print(gt.infer([[83,112,47,11],[38,154,28,33],[15,27,117,94],[6,36,75,136]])[1][
 </code></pre>
             </div>
             <p class="cap">
-              That prints a probability of perceptual independence for the example
-              matrix. If you see a number, you are done.
+              That prints <code>0.000710745…</code>, the probability of perceptual
+              independence for the worked example in the paper. If you see a number,
+              you are done.
+            </p>
+            <p class="cap">
+              For the unreleased development version instead:
+              <code>pip install "grintools @ git+https://github.com/MurraySBennett/grin.git#subdirectory=packages/grintools"</code>
             </p>
           </li>
 
