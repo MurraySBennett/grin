@@ -133,14 +133,23 @@ jobs:
   # as a user would get it, resolved from the index rather than from a local path.
   verify-from-testpypi:
     needs: [build, publish]
-    runs-on: ubuntu-latest
     permissions:
       contents: read
     strategy:
       fail-fast: false
       matrix:
         # The ends of the supported range, which is where packaging breaks first.
-        python-version: ["3.9", "3.13"]
+        # The runner is pinned per version rather than using ubuntu-latest for
+        # both: ubuntu-latest is now Ubuntu 26.04, for which
+        # actions/python-versions publishes no 3.9 build, so setup-python fails
+        # before anything is installed. Same pin as test.yaml's matrix; drop both
+        # when requires-python rises above 3.9.
+        include:
+          - python-version: "3.9"
+            os: ubuntu-22.04
+          - python-version: "3.13"
+            os: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
